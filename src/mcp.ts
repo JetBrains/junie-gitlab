@@ -8,16 +8,15 @@ export function initJunieMcpConfig(gitlabApiUrl: string, gitlabToken: string, pr
     const config = {
         mcpServers: {
             gitlab: {
-                command: "npx",
-                args: ["-y", "@zereight/mcp-gitlab"],
+                command: "mcp-gitlab",
+                args: [],
                 env: {
                     GITLAB_PERSONAL_ACCESS_TOKEN: gitlabToken,
                     GITLAB_API_URL: gitlabApiUrl,
-                    GITLAB_READ_ONLY_MODE: "false",
-                    USE_GITLAB_WIKI: "false",
-                    USE_MILESTONE: "false",
-                    USE_PIPELINE: "true",
+                    GITLAB_PERMISSION_MODE: "modify",
+                    GITLAB_TOOLSETS: "core,pipelines",
                     GITLAB_ALLOWED_PROJECT_IDS: `${projectId}`,
+                    GITLAB_DISABLE_VERSION_CHECK: "true",
                 }
             }
         }

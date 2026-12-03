@@ -36,6 +36,9 @@ RUN curl -sSL "https://raw.githubusercontent.com/upciti/wakemeops/main/assets/in
 # Install Junie
 RUN curl -fsSL https://junie.jetbrains.com/install.sh | bash
 
+# Pre-install pinned GitLab MCP server
+RUN npm install -g @zereight/mcp-gitlab@3.1.1
+
 # Add $HOME/.local/bin (with Junie's executable file) to PATH
 ENV PATH="/root/.local/bin:$PATH"
 
