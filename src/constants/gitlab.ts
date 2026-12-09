@@ -64,7 +64,7 @@ export function generateMcpNote(params: { projectId: number; issueId?: number; m
     }
 
     if (params.mergeRequestId !== undefined) {
-        note += `\ncurrent merge request ID: ${params.mergeRequestId}`;
+        note += `\ncurrent merge_request_iid: ${params.mergeRequestId}`;
     }
 
     if (params.commentId !== undefined) {

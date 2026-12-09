@@ -3,7 +3,7 @@ import {
     createMergeRequest,
     api, getProjectCiConfigPath, getProjectById, updateProjectCiConfigPath, runPipeline, getAllProjectAccessTokens
 } from "./api/gitlab-api.js";
-import {execSync} from "child_process";
+import {execFileSync, execSync} from "child_process";
 import * as fs from "fs";
 import {GitLabDataFetcher} from "./api/gitlab-data-fetcher.js";
 import {
@@ -39,6 +39,12 @@ import {PROJECT_ACCESS_TOKEN_NAME} from "./constants/gitlab.js";
 
 const cacheDir = "/junieCache";
 const literalMentions = ['@junie', '#junie'];
+const CODE_REVIEW_MCP_SYSTEM_PROMPT =
+    "You are running inside a GitLab CI integration with the GitLab MCP server enabled. " +
+    "To publish inline code review comments on the Merge Request, you MUST use the GitLab MCP tool `mcp_gitlab_create_merge_request_thread` (`create_merge_request_thread`) " +
+    "(with the project ID and `merge_request_iid` provided in the task context). " +
+    "If `mcp_gitlab_create_merge_request_thread` is not currently available, first call `enable_mcp` for the `gitlab` MCP server to enable all its tools, and then publish the inline comments. " +
+    "Never call the built-in `post_inline_review_comment` tool because it is local-only and does not publish comments to GitLab.";
 
 export async function execute(context: GitLabExecutionContext) {
     const taskExtractionResult = await extractTaskFromEnv(context);
@@ -169,6 +175,7 @@ export async function execute(context: GitLabExecutionContext) {
             },
             context.junieModel,
             context.junieGuidelinesFilename,
+            context.useMcp,
         );
         logger.debug("Full output: " + resultJson.trim());
         const result = JSON.parse(resultJson);
@@ -286,31 +293,47 @@ function runJunie(
     },
     model: string | null,
     guidelinesFilename: string | null,
+    useMcp: boolean,
 ): string {
     runCommand(`mkdir -p ${cacheDir}`);
     logger.debug(`Running Junie with task (length: ${junieTask.task?.length ?? 0})`);
 
-    // Write task to file to avoid ARG_MAX limit for large prompts
-    const junieInputFile = `${cacheDir}/junie_input.json`;
     const junieOutputFile = `${cacheDir}/junie_output.json`;
-
-    fs.writeFileSync(junieInputFile, JSON.stringify(junieTask, null, 2));
-    logger.debug(`Junie input written to: ${junieInputFile}`);
+    const junieInputJson = JSON.stringify(junieTask, null, 2);
 
     try {
-        const authArg = apiKey ? ` --auth "${apiKey}"` : "";
-        const modelArg = model ? ` --model="${model}"` : "";
-        const guidelinesArg = guidelinesFilename ? ` --guidelines-file="${guidelinesFilename}"` : "";
-        const openaiArg = byokKeys.openaiApiKey ? ` --openai-api-key="${byokKeys.openaiApiKey}"` : "";
-        const anthropicArg = byokKeys.anthropicApiKey ? ` --anthropic-api-key="${byokKeys.anthropicApiKey}"` : "";
-        const grokArg = byokKeys.grokApiKey ? ` --grok-api-key="${byokKeys.grokApiKey}"` : "";
-        const openrouterArg = byokKeys.openrouterApiKey ? ` --openrouter-api-key="${byokKeys.openrouterApiKey}"` : "";
-        const googleArg = byokKeys.googleApiKey ? ` --google-api-key="${byokKeys.googleApiKey}"` : "";
+        if (fs.existsSync(junieOutputFile)) {
+            fs.unlinkSync(junieOutputFile);
+        }
 
-        // Read from file via stdin to avoid ARG_MAX limit
-        runCommand(
-            `junie${authArg} --cache-dir="${cacheDir}" --output-format="json" --input-format="json" --json-output-file="${junieOutputFile}"${modelArg}${guidelinesArg}${openaiArg}${anthropicArg}${grokArg}${openrouterArg}${googleArg} < "${junieInputFile}"`,
-        );
+        const args: string[] = [
+            `--cache-dir=${cacheDir}`,
+            "--output-format=json",
+            "--input-format=json",
+            `--json-output-file=${junieOutputFile}`,
+            "--skip-update-check",
+        ];
+
+        if (apiKey) args.push("--auth", apiKey);
+        if (model) args.push(`--model=${model}`);
+        if (guidelinesFilename) args.push(`--guidelines-file=${guidelinesFilename}`);
+        if (byokKeys.openaiApiKey) args.push(`--openai-api-key=${byokKeys.openaiApiKey}`);
+        if (byokKeys.anthropicApiKey) args.push(`--anthropic-api-key=${byokKeys.anthropicApiKey}`);
+        if (byokKeys.grokApiKey) args.push(`--grok-api-key=${byokKeys.grokApiKey}`);
+        if (byokKeys.openrouterApiKey) args.push(`--openrouter-api-key=${byokKeys.openrouterApiKey}`);
+        if (byokKeys.googleApiKey) args.push(`--google-api-key=${byokKeys.googleApiKey}`);
+
+        if (junieTask.codeReviewTask && useMcp) {
+            args.push(`--system-prompt=${CODE_REVIEW_MCP_SYSTEM_PROMPT}`);
+        }
+
+        // Pass task via stdin to avoid ARG_MAX limit and invoke without shell interpolation;
+        // inherit stdout/stderr so CI logs capture output on failure and avoid the 1MB maxBuffer limit
+        execFileSync("junie", args, {
+            input: junieInputJson,
+            encoding: "utf-8",
+            stdio: ["pipe", "inherit", "inherit"],
+        });
 
         // Read output from file
         const output = fs.readFileSync(junieOutputFile, 'utf-8');
