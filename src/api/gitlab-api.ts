@@ -447,12 +447,16 @@ export async function waitForMRComment(projectId: number, mrIid: number, content
     );
 }
 
-export async function waitForMRFileContent(projectId: number, mrIid: number, filename: string, contentInclude: string, timeoutMs: number = 600000) {
+export async function waitForMRFileContent(projectId: number, mrIid: number, filename: string, contentInclude: string | RegExp, timeoutMs: number = 600000) {
     await waitFor(
         async () => {
             const files = await getMRDiffs(projectId, mrIid);
             const file = files.find(f => f.new_path === filename);
-            return file?.diff.includes(contentInclude) ? true as const : undefined;
+            if (!file) return undefined;
+            const matched = typeof contentInclude === "string"
+                ? file.diff.includes(contentInclude)
+                : contentInclude.test(file.diff);
+            return matched ? true as const : undefined;
         },
         `Timeout waiting for "${contentInclude}" in ${filename}`,
         {timeoutMs, intervalMs: 10000}
@@ -534,12 +538,17 @@ export async function waitForSuccessfulPipeline(
     );
 }
 
-export async function checkMergeRequestFiles(projectId: number, mrIid: number, expectedFiles: Record<string, string>) {
+export async function checkMergeRequestFiles(projectId: number, mrIid: number, expectedFiles: Record<string, string | RegExp>) {
     const files = await getMRDiffs(projectId, mrIid);
     for (const [filename, contentSnippet] of Object.entries(expectedFiles)) {
         const fileChange = files.find(f => f.new_path === filename);
         if (!fileChange) return false;
-        if (contentSnippet && !fileChange.diff.includes(contentSnippet)) return false;
+        if (contentSnippet) {
+            const matched = typeof contentSnippet === "string"
+                ? fileChange.diff.includes(contentSnippet)
+                : contentSnippet.test(fileChange.diff);
+            if (!matched) return false;
+        }
     }
     return true;
 }

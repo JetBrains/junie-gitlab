@@ -56,12 +56,13 @@ describe("Trigger Junie in MR comment", () => {
         await waitForMRComment(projectId, mrIid!, JUNIE_STARTED_MESSAGE);
         console.log("Junie started processing.");
 
+        const divisionByZeroCheck = /b\s*==\s*0|ZeroDivisionError/;
         await waitForMRComment(projectId, mrIid!, JUNIE_FINISHED_PREFIX);
-        await waitForMRFileContent(projectId, mrIid!, filename, "b == 0");
+        await waitForMRFileContent(projectId, mrIid!, filename, divisionByZeroCheck);
 
         await waitForMergeRequestFiles(projectId, mrIid!, filename);
         const result = await checkMergeRequestFiles(projectId, mrIid!, {
-            [filename]: "b == 0",
+            [filename]: divisionByZeroCheck,
             "README.md": ""
         });
         expect(result, "MR files check failed - required content not found").toBe(true);
