@@ -16,6 +16,11 @@ Let's do that step-by-step:
       ![](./doc/img/scr02.png)
 3. Copy the [.gitlab-ci.yml](./script-sample.yaml) file from this repository to the root of the new project in a default branch.
 
+If `junie-cleanup` fails, check which operation failed before changing permissions.
+
+- If GitLab reports a CI/CD job token error, check the relevant entry under **Settings → CI/CD → Job token permissions → CI/CD job token allowlist** in Junie Workspace. The settings reported in [#33](https://github.com/JetBrains/junie-gitlab/issues/33) were **Read and write to Jobs** and **Read and write to Pipelines**. Grant only the permissions required for the failing operation.
+- If the `cleanup` command cannot delete the pipeline, check the effective `GITLAB_TOKEN_FOR_JUNIE`. The generated webhook passes the automated project's token as a trigger variable, which takes precedence over the workspace variable scoped to `init`. Verify that the token used for cleanup can delete pipelines in Junie Workspace. With the current sample, keep `inputs[project_token]` for `junie-run` and remove the redundant `variables[GITLAB_TOKEN_FOR_JUNIE]` parameter from the webhook URL so cleanup uses the workspace token. Recheck the URL after reinitialization.
+
 Then you need to "initialize" projects that will use Junie.
 Initialization means that for such a project:
 
