@@ -11,7 +11,7 @@ Let's do that step-by-step:
 1. Create a new project, e.g. "Junie Workspace"
 2. In the CI/CD settings you need to create the required variables:
    1. `JUNIE_API_KEY` with an auth token for Junie (usually starts with `perm-`). 
-   **Or**, instead of `JUNIE_API_KEY`, you can provide your own API key for one of the supported providers (BYOK — see the table below).
+   **Or**, instead of `JUNIE_API_KEY`, you can provide your own API key for one of the supported providers or configure a LiteLLM proxy (see below).
    2. `GITLAB_TOKEN_FOR_JUNIE` a "master" token for GitLab that will be used for automated projects initialization. It must have enough permissions to manage other projects (e.g. to create new webhooks and to generate project access tokens) and to create new trigger tokens in this new Junie's project. *⚠️ Please limit this variable visibility to `init` environment only, so that it will be used for pipelines initialization and cleanup only and will NOT leak to pipelines created for actual Junie jobs.*
       ![](./doc/img/scr02.png)
 3. Copy the [.gitlab-ci.yml](./script-sample.yaml) file from this repository to the root of the new project in a default branch.
@@ -55,6 +55,14 @@ For the stage `junie-run` you can also set the following environment variables t
 | `GROK_API_KEY`                 | `null`          | BYOK: Grok (xAI) API key (alternative to `JUNIE_API_KEY`)                  |
 | `OPENROUTER_API_KEY`           | `null`          | BYOK: OpenRouter API key (alternative to `JUNIE_API_KEY`)                   |
 | `GOOGLE_API_KEY`               | `null`          | BYOK: Google AI API key (alternative to `JUNIE_API_KEY`)                    |
+| `JUNIE_LITELLM_URL`           | `null`          | Trusted LiteLLM proxy endpoint. Enables proxy mode. |
+| `JUNIE_LITELLM_API_KEY`       | `null`          | Optional masked key for a proxy that requires authentication. |
+
+### LiteLLM
+
+Set `JUNIE_LITELLM_URL` (for example, `https://proxy.example.org`) and set `JUNIE_MODEL` to the model name served by that proxy. Both sample pipelines default to `sonnet`. A self-hosted proxy can run without a key. A key alone does not select LiteLLM. With an endpoint set, the wrapper omits Junie and direct provider credentials from the CLI invocation.
+
+Keep credentials out of the URL. For redirected pipelines, set the LiteLLM variables and model in the target project. The wrapper does not forward the proxy URL or key.
 
 ## Features
 

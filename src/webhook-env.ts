@@ -1,5 +1,3 @@
-import {logger} from "./utils/logging.js";
-
 export abstract class Variable<T> {
     protected constructor(
         public readonly key: string,
@@ -34,6 +32,8 @@ export const webhookEnv = {
     // junieVersion: new StringVariable("JUNIE_VERSION"),
     useMcp: new BooleanVariable("USE_MCP", "true"),
     usePipelineRedirect: new BooleanVariable("USE_PIPELINE_REDIRECT", "false"),
+    liteLLMUrl: new StringVariable("JUNIE_LITELLM_URL"),
+    liteLLMApiKey: new StringVariable("JUNIE_LITELLM_API_KEY"),
     junieModel: new StringVariable("JUNIE_MODEL"),
     junieGuidelinesFilename: new StringVariable("JUNIE_GUIDELINES_FILENAME"),
     junieCustomPrompt: new StringVariable("JUNIE_CUSTOM_PROMPT"),
@@ -79,6 +79,3 @@ export const webhookEnv = {
 
     objectId: new NumericVariable("OBJECT_ID", "{{object_attributes.id}}"),
 };
-
-logger.debug("Detected parameters:");
-logger.debug(JSON.stringify(webhookEnv, null, 2));

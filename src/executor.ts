@@ -1,3 +1,4 @@
+import {junieProvider} from "./litellm.js";
 import {runCommand} from "./utils/commands.js";
 import {
     createMergeRequest,
@@ -35,6 +36,7 @@ import {writeToFile} from "./utils/io.js";
 import {neutralizeJunieTriggers} from "./utils/sanitizer.js";
 import {Variable, webhookEnv} from "./webhook-env.js";
 import {PipelineVariableSchema} from "@gitbeaker/rest";
+
 import {PROJECT_ACCESS_TOKEN_NAME} from "./constants/gitlab.js";
 
 const cacheDir = "/junieCache";
@@ -163,20 +165,7 @@ export async function execute(context: GitLabExecutionContext) {
             await checkoutLocalBranch(workingBranch);
         }
 
-        const resultJson = runJunie(
-            junieTask,
-            context.junieApiKey,
-            {
-                openaiApiKey: context.openaiApiKey,
-                anthropicApiKey: context.anthropicApiKey,
-                grokApiKey: context.grokApiKey,
-                openrouterApiKey: context.openrouterApiKey,
-                googleApiKey: context.googleApiKey,
-            },
-            context.junieModel,
-            context.junieGuidelinesFilename,
-            context.useMcp,
-        );
+        const resultJson = runJunie(junieTask, context);
         logger.debug("Full output: " + resultJson.trim());
         const result = JSON.parse(resultJson);
 
@@ -278,22 +267,12 @@ async function extractTaskFromEnv(context: GitLabExecutionContext): Promise<Task
         }
     }
     // This should never happen due to exhaustive type checking in extractGitLabContext
-    return new FailedTaskExtractionResult(`Unsupported event: ${JSON.stringify(context)}`);
+    return new FailedTaskExtractionResult("Unsupported event");
 }
 
 function runJunie(
     junieTask: JunieTask,
-    apiKey: string | null,
-    byokKeys: {
-        openaiApiKey: string | null;
-        anthropicApiKey: string | null;
-        grokApiKey: string | null;
-        openrouterApiKey: string | null;
-        googleApiKey: string | null;
-    },
-    model: string | null,
-    guidelinesFilename: string | null,
-    useMcp: boolean,
+    context: GitLabExecutionContext,
 ): string {
     runCommand(`mkdir -p ${cacheDir}`);
     logger.debug(`Running Junie with task (length: ${junieTask.task?.length ?? 0})`);
@@ -314,22 +293,18 @@ function runJunie(
             "--skip-update-check",
         ];
 
-        if (apiKey) args.push("--auth", apiKey);
-        if (model) args.push(`--model=${model}`);
-        if (guidelinesFilename) args.push(`--guidelines-file=${guidelinesFilename}`);
-        if (byokKeys.openaiApiKey) args.push(`--openai-api-key=${byokKeys.openaiApiKey}`);
-        if (byokKeys.anthropicApiKey) args.push(`--anthropic-api-key=${byokKeys.anthropicApiKey}`);
-        if (byokKeys.grokApiKey) args.push(`--grok-api-key=${byokKeys.grokApiKey}`);
-        if (byokKeys.openrouterApiKey) args.push(`--openrouter-api-key=${byokKeys.openrouterApiKey}`);
-        if (byokKeys.googleApiKey) args.push(`--google-api-key=${byokKeys.googleApiKey}`);
+        const provider = junieProvider(context, process.env);
+        args.push(...provider.args);
+        if (context.junieGuidelinesFilename) args.push(`--guidelines-file=${context.junieGuidelinesFilename}`);
 
-        if (junieTask.codeReviewTask && useMcp) {
+        if (junieTask.codeReviewTask && context.useMcp) {
             args.push(`--system-prompt=${CODE_REVIEW_MCP_SYSTEM_PROMPT}`);
         }
 
         // Pass task via stdin to avoid ARG_MAX limit and invoke without shell interpolation;
         // inherit stdout/stderr so CI logs capture output on failure and avoid the 1MB maxBuffer limit
         execFileSync("junie", args, {
+            env: provider.env,
             input: junieInputJson,
             encoding: "utf-8",
             stdio: ["pipe", "inherit", "inherit"],
