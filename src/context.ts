@@ -1,5 +1,4 @@
 import {webhookEnv} from "./webhook-env.js";
-import {logger} from "./utils/logging.js";
 import {getProjectById} from "./api/gitlab-api.js";
 
 /**
@@ -38,6 +37,8 @@ interface BaseGitLabContext {
     googleApiKey: string | null;
 
     // Junie configuration
+    liteLLMUrl: string | null;
+    liteLLMApiKey: string | null;
     junieModel: string | null;
     junieGuidelinesFilename: string | null;
     useMcp: boolean;
@@ -125,9 +126,10 @@ export async function extractGitLabContext(cliOptions: CLIOptions): Promise<GitL
     const googleApiKey = webhookEnv.googleApiKey.value ?? null;
 
     const hasByokKey = openaiApiKey || anthropicApiKey || grokApiKey || openrouterApiKey || googleApiKey;
-    if (!junieApiKey && !hasByokKey) {
+    const liteLLMUrl = webhookEnv.liteLLMUrl.value?.trim() || null;
+    if (!junieApiKey && !hasByokKey && !liteLLMUrl) {
         throw new Error(
-            "Missing required secret: provide either JUNIE_API_KEY or at least one BYOK key " +
+            "Missing required secret: provide JUNIE_LITELLM_URL, JUNIE_API_KEY or a BYOK key " +
             "(OPENAI_API_KEY, ANTHROPIC_API_KEY, GROK_API_KEY, OPENROUTER_API_KEY, or GOOGLE_API_KEY)"
         );
     }
@@ -152,6 +154,8 @@ export async function extractGitLabContext(cliOptions: CLIOptions): Promise<GitL
         googleApiKey,
 
         // Junie configuration
+        liteLLMUrl,
+        liteLLMApiKey: liteLLMUrl ? webhookEnv.liteLLMApiKey.value : null,
         junieModel: webhookEnv.junieModel.value,
         junieGuidelinesFilename: webhookEnv.junieGuidelinesFilename.value,
         useMcp: webhookEnv.useMcp.value,
@@ -254,9 +258,6 @@ export async function extractGitLabContext(cliOptions: CLIOptions): Promise<GitL
         default:
             throw new Error(`Unsupported event kind: ${eventKind}`);
     }
-
-    logger.debug("GitLab execution context:");
-    logger.debug(JSON.stringify(context, null, 2));
 
     return context;
 }
